@@ -348,7 +348,7 @@
       <div><label>Jefe de cuadrilla</label>
         <select id="p_jefe" onchange="onJefeChange()">
           <option value="">Seleccionar…</option>
-          <option>Francisco Morales</option><option>Nicolás Jara</option><option>Fabián Pavez</option>
+          <option>Francisco Morales</option><option>Nicolás Jara</option><option>Fabián Pavez</option><option>Matías Silva</option>
         </select>
       </div>
       <div><label>Técnicos asignados</label>
@@ -1128,7 +1128,7 @@ function setComentario(id,val){const e=state.equipos.find(x=>x.id===id);if(!e)re
 
 /* CALIDAD */
 let qcOpen=new Set();
-const JEFE_NAMES=['Francisco Morales','Nicolás Jara','Fabián Pavez'];
+const JEFE_NAMES=['Francisco Morales','Nicolás Jara','Fabián Pavez','Matías Silva'];
 function applyJefeToQC(){const j=state.proyecto.jefe||'';QC_DEFS.forEach(d=>{const q=state.qc[d.code];if(!q)return;if(!q.resp||JEFE_NAMES.includes(q.resp))q.resp=j;});}
 function onJefeChange(){state.proyecto.jefe=document.getElementById('p_jefe').value;applyJefeToQC();syncCuadrilla();renderTec();renderQC();recalc();dirty();}
 function toggleQC(code,el){el.classList.toggle('open');if(el.classList.contains('open'))qcOpen.add(code);else qcOpen.delete(code);}
@@ -2513,7 +2513,7 @@ window.GOOGLE_CLIENT_ID = "722203246514-2ljn6due7pt0ihiv8d00ffmu2bbp0if8.apps.go
 window.DEVOLUCION_ENDPOINT = "https://script.google.com/macros/s/AKfycby8YuBqOTDnMVEK6svBzViA8g8kTxfoe2DCctsAaTxlPEFMN6S71ipzpOloG9XNUrwBSg/exec";
 window.GOOGLE_API_KEY   = "AIzaSyCyag0lPAOWJTqj0x1Bj-iaOGO3bVXOxnQ";
 /* Correos que PUEDEN editar/actualizar el avance (jefes de cuadrilla + jefe de área). El resto: solo lectura. */
-window.EDITORES = ["nicolas.jara@safecard.cl","fabian.pavez@safecard.cl","francisco.morales@safecard.cl","ignacio.fuentes@safecard.cl","pablo.abarca@safecard.cl"];
+window.EDITORES = ["nicolas.jara@safecard.cl","fabian.pavez@safecard.cl","matias.silva@safecard.cl","francisco.morales@safecard.cl","ignacio.fuentes@safecard.cl","pablo.abarca@safecard.cl"];
 </script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
