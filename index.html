@@ -532,7 +532,7 @@
 <section class="panel" id="panel-qaequipos">
   <div class="card">
     <div class="card-title-bar"><h2>🧪 QA Equipos · Recepción técnica</h2><span class="qa-sum" id="qaItoResumen"></span></div>
-    <p class="hint">Pruebas por cada equipo del proyecto, agrupadas en Acceso peatonal, Acceso vehicular, Barreras, Cámaras, Videoportero, Red y comunicaciones, y Calidad y pruebas. Marca cada punto como Conforme, Observación, No conforme o N/A.</p>
+    <p class="hint">Puntos de la Recepción técnica ITO por cada equipo del proyecto, agrupados en Acceso peatonal, Acceso vehicular, Barreras, Cámaras, Videoportero y Red y comunicaciones. Al final, Calidad de instalación y Pruebas funcionales del proyecto completo.</p>
     <div id="qaItoAviso"></div>
     <div id="qaItoSecciones"></div>
   </div>
@@ -2224,15 +2224,26 @@ function montarDiagrama(){
 const QA_SECCIONES=[
   {id:'peatonal',    titulo:'🚶 Acceso peatonal'},
   {id:'vehicular',   titulo:'🚗 Acceso vehicular'},
-  {id:'barreras',    titulo:'🚧 Barreras'},
-  {id:'camaras',     titulo:'📷 Cámaras'},
-  {id:'videoportero',titulo:'📞 Videoportero'},
+  {id:'barreras',    titulo:'🚧 Barreras vehiculares'},
+  {id:'camaras',     titulo:'📷 Cámaras lectoras de placa patente'},
+  {id:'videoportero',titulo:'📺 Videoportero / videocitofonía'},
   {id:'red',         titulo:'🌐 Red y comunicaciones'},
   {id:'calidad',     titulo:'✅ Calidad y pruebas', proyecto:true}
 ];
-/* Puntos de la Recepción técnica ITO por sección. Mientras una sección esté vacía,
-   cada equipo usa sus pruebas QA actuales (las mismas de "Probado" en Avance). */
-const QA_ITO_ITEMS={ peatonal:[], vehicular:[], barreras:[], camaras:[], videoportero:[], red:[], calidad:[] };
+/* Puntos de la Recepción técnica ITO (qa-ito) por sección. Si una sección quedara vacía,
+   cada equipo usaría sus pruebas QA actuales (las mismas de "Probado" en Avance). */
+const QA_ITO_ITEMS={
+  peatonal:[["", "Lector/torniquete peatonal operativo (apertura y cierre)", ""], ["", "Lector de tarjeta/QR funciona correctamente", ""], ["", "Lector biométrico operativo (si aplica)", ""], ["", "Tiempo de respuesta del equipo dentro de parámetros", ""], ["", "Señalética visible y en buen estado", ""], ["", "Iluminación del área de acceso suficiente", ""], ["", "No hay bloqueos físicos que impidan el paso", ""]],
+  vehicular:[["", "Controlador vehicular operativo", ""], ["", "Lector de patente capta correctamente (prueba con vehículo)", ""], ["", "Tiempo de reconocimiento de placa dentro de rango", ""], ["", "Vehículos autorizados ingresan sin falla", ""], ["", "Vehículos no autorizados son correctamente rechazados", ""], ["", "Registro de movimientos vehiculares en plataforma visible", ""], ["", "Cámara de captura frontal/trasera enfocada y limpia", ""]],
+  barreras:[["", "Barrera sube y baja sin atasco ni ruido anormal", ""], ["", "Sensor anti-aplastamiento operativo", ""], ["", "Tiempo de apertura dentro de parámetros (< 3 seg)", ""], ["", "Cierre automático funciona correctamente", ""], ["", "Brazo de barrera en buen estado (sin golpes ni deformaciones)", ""], ["", "Luz indicadora de estado visible y funcional", ""], ["", "Fijación al suelo firme y sin holguras", ""]],
+  camaras:[["", "Cámara encendida y con imagen estable en plataforma", ""], ["", "Foco y exposición correctos (placa legible de día y noche)", ""], ["", "Ángulo de instalación cubre el 100% del carril", ""], ["", "Cableado protegido y sin daños visibles", ""], ["", "IP/configuración de red correcta y activa", ""], ["", "Grabación activa y almacenamiento funcionando", ""], ["", "Prueba de lectura exitosa con placa de prueba", ""]],
+  videoportero:[["", "Panel exterior enciende y muestra video correctamente", ""], ["", "Monitor interior recibe llamada y video", ""], ["", "Audio bidireccional sin cortes ni eco", ""], ["", "Apertura remota de puerta desde interior funciona", ""], ["", "Apertura desde plataforma/app funciona", ""], ["", "Registro de llamadas visible en plataforma", ""], ["", "Botón SOS del panel exterior operativo y genera alerta", ""], ["", "Llamada a PC de guardia funciona correctamente", ""], ["", "Imagen del panel en buenas condiciones (sin rayaduras/suciedad)", ""]],
+  red:[["", "Switch(es) operativo(s) y con todos los puertos identificados", ""], ["", "Router / equipo de borde operativo y configurado", ""], ["", "Alimentación PoE verificada donde corresponde (switch o inyector PoE)", ""], ["", "Equipos 220V conectados a circuito protegido y estable", ""], ["", "UPS / respaldo de energía operativo y con autonomía adecuada", ""], ["", "Direccionamiento IP documentado y sin conflictos", ""], ["", "Patch panel y puntos de red rotulados en ambos extremos", ""], ["", "Conexión a internet activa y con velocidad adecuada", ""], ["", "Gabinete de comunicaciones rotulado, cerrado, ventilado y con llave", ""]],
+  calidad:[["", "Fijación de equipos firme, nivelada y segura", ""], ["", "Canalización del cableado ordenada y protegida (canaleta, tubería o bandeja)", ""], ["", "Cables rotulados / etiquetados en ambos extremos", ""], ["", "Sin empalmes ni uniones expuestas", ""], ["", "Sellado y protección IP adecuada en equipos a la intemperie", ""], ["", "Puesta a tierra conectada correctamente", ""], ["", "Tablero eléctrico rotulado, con protecciones y de fácil acceso", ""], ["", "Alturas y distancias de instalación según plano / norma", ""], ["", "Terminaciones prolijas, sin cables sueltos ni a la vista", ""], ["", "Gabinete / rack de comunicaciones ordenado y ventilado", ""]]
+};
+/* Pruebas funcionales: escenario + resultado esperado (se marcan Pasó / Parcial / Falló y se anota lo obtenido) */
+const QA_ITO_PRUEBAS=[["Ingreso de residente autorizado (peatonal)", "Acceso permitido y evento registrado en plataforma"], ["Ingreso de patente autorizada (vehicular)", "Barrera abre y registra la patente"], ["Rechazo de credencial / patente no autorizada", "Acceso denegado, sin apertura"], ["Invitación de visita peatonal", "Acceso temporal válido funciona y caduca correctamente"], ["Registro y límite de delivery", "Respeta el tiempo máximo configurado"], ["Botón SOS del videoportero", "Genera alerta y llamada a guardia"], ["Llamada de videoportero a conserjería", "Audio/video correcto y apertura remota funciona"], ["Corte de energía / paso a UPS", "Sistema sigue operativo por el tiempo de autonomía definido"], ["Sincronización con plataforma SafeCard", "Los eventos aparecen en línea sin demora"], ["Respaldo de grabación de cámaras", "Video almacenado y recuperable"]];
+const QA_PRUEBA_OPTS=[['C','✓ Pasó'],['PC','! Parcial'],['NC','✕ Falló']];
 function seccionQA(e){
   const n=String(e.nombre||'').toLowerCase(), t=tipoEquipo(e.nombre);
   if(/loop|sensor vehicular/.test(n)) return 'vehicular';
@@ -2264,11 +2275,16 @@ function setQaIto(key,item,v){
   renderQAEquipos(); dirty();
 }
 function toggleQaIto(key){ qaItoOpen.has(key)?qaItoOpen.delete(key):qaItoOpen.add(key); renderQAEquipos(); }
-function qaItoBotones(key,it){
+function qaItoBotones(key,it,opts){
   const v=qaItoVal(key,it.id);
-  return QA_ITO_OPTS.map(([c,l])=>`<button class="qcb ${c.toLowerCase()}${v===c?' on':''}" onclick="setQaIto('${key}','${it.id}','${c}')">${l}</button>`).join('');
+  return (opts||QA_ITO_OPTS).map(([c,l])=>`<button class="qcb ${c.toLowerCase()}${v===c?' on':''}" onclick="setQaIto('${key}','${it.id}','${c}')">${l}</button>`).join('');
 }
-function qaItoCard(key, titulo, sub, puntos){
+function setQaItoRes(key,item,txt){
+  if(!puedeEditar())return;
+  state.qaIto._res=state.qaIto._res||{}; state.qaIto._res[key+'|'+item]=txt; dirty();
+}
+function qaItoCard(key, titulo, sub, puntos, cfg){
+  cfg=cfg||{};
   const vals=puntos.map(p=>qaItoVal(key,p.id));
   const hechos=vals.filter(Boolean).length, nc=vals.filter(v=>v==='NC').length, pc=vals.filter(v=>v==='PC').length;
   const st=!hechos?['Pendiente','']:(nc?['No conforme','s-nc']:(hechos<puntos.length?['En revisión','']:(pc?['Con observación','s-pc']:['Conforme','s-c'])));
@@ -2278,7 +2294,8 @@ function qaItoCard(key, titulo, sub, puntos){
     let cat='';
     cuerpo='<div style="padding:4px 14px 12px">'+puntos.map(p=>{
       const h=(p.cat&&p.cat!==cat)?`<div class="small" style="font-weight:800;margin:10px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">${esc(p.cat)}</div>`:''; cat=p.cat;
-      return h+`<div style="padding:8px 0;border-bottom:1px dashed var(--line)"><div style="font-size:13.5px;margin-bottom:6px">${esc(p.label)}${p.hint?` <span class="small" style="color:var(--muted)">(${esc(p.hint)})</span>`:''}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${qaItoBotones(key,p)}</div></div>`;
+      const res=cfg.resultado?`<input type="text" placeholder="Resultado obtenido…" value="${esc(((state.qaIto._res||{})[key+'|'+p.id])||'')}" oninput="setQaItoRes('${key}','${p.id}',this.value)" style="margin-top:6px;width:100%">`:'';
+      return h+`<div style="padding:8px 0;border-bottom:1px dashed var(--line)"><div style="font-size:13.5px;margin-bottom:6px">${esc(p.label)}${p.hint?` <span class="small" style="color:var(--muted)">(${cfg.resultado?'Esperado: ':''}${esc(p.hint)})</span>`:''}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${qaItoBotones(key,p,cfg.opts)}</div>${res}</div>`;
     }).join('')+'</div>';
   }
   return `<div class="qc-item" style="margin-bottom:8px">
@@ -2298,9 +2315,11 @@ function renderQAEquipos(){
   const html=QA_SECCIONES.map(sec=>{
     let cards='';
     if(sec.proyecto){
-      const pts=(QA_ITO_ITEMS[sec.id]||[]).map(x=>({id:sec.id+'_'+slug(x[1]||x[0]),cat:x[0],label:x[1]||x[0],hint:x[2]||''}));
-      if(!pts.length) cards='<p class="small" style="color:var(--muted);padding:6px 2px">Sin puntos cargados todavía para esta sección.</p>';
-      else{ cards=qaItoCard('_proyecto','Pruebas generales del proyecto','',pts); pts.forEach(p=>{totP++;const v=qaItoVal('_proyecto',p.id);if(v)totH++;if(v==='NC')totNC++;}); }
+      const cal=(QA_ITO_ITEMS.calidad||[]).map(x=>({id:'cal_'+slug(x[1]),cat:'',label:x[1],hint:''}));
+      const pru=QA_ITO_PRUEBAS.map(x=>({id:'pru_'+slug(x[0]),cat:'',label:x[0],hint:x[1]}));
+      cards=qaItoCard('_calidad','🛠️ Calidad de instalación','Rúbrica transversal de calidad física de la obra',cal)
+           +qaItoCard('_pruebas','🧪 Pruebas funcionales','Ejecuta cada escenario y registra el resultado obtenido frente al esperado',pru,{opts:QA_PRUEBA_OPTS,resultado:true});
+      [['_calidad',cal],['_pruebas',pru]].forEach(([k,pts])=>pts.forEach(p=>{totP++;const v=qaItoVal(k,p.id);if(v)totH++;if(v==='NC')totNC++;}));
     }else{
       const lista=grupos[sec.id];
       if(!lista.length) return '';
@@ -2314,7 +2333,7 @@ function renderQAEquipos(){
   if(r) r.innerHTML=`${totH}/${totP} puntos revisados${totNC?` · <b style="color:var(--nc)">${totNC} no conforme(s)</b>`:''}`;
   const av=document.getElementById('qaItoAviso');
   const pendientes=QA_SECCIONES.filter(s=>!(QA_ITO_ITEMS[s.id]||[]).length).length;
-  if(av) av.innerHTML=pendientes?`<div class="small" style="background:#FEF3C7;border:1px solid #FCD34D;border-radius:10px;padding:8px 12px;margin:8px 0">Mientras no se carguen los puntos de la Recepción técnica ITO, cada equipo muestra sus pruebas QA actuales.</div>`:'';
+  if(av) av.innerHTML='';
 }
 
 function marcarDiaNoEfectivo(){
