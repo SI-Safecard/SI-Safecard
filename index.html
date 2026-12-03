@@ -1884,6 +1884,72 @@ function thumbFromDataUrl(dataUrl, maxSize, quality){
     img.src=dataUrl;
   });
 }
+
+/* ===== Informe: diagrama de switches como SVG estático ===== */
+function diagramaSVGInforme(){
+  let d; try{ d=construirDiagrama().d; }catch(e){ return ''; }
+  if(!d||!d.switches.length) return '';
+  const W=240, size=sw=>{const t=(+sw.ports||0)+(+sw.sfp||0),cols=t>24?24:12,cell=cols===24?9:18,rows=Math.max(1,Math.ceil(t/cols));return{w:W,h:54+rows*cell+10,cols,cell,t};};
+  const byId={}; d.switches.forEach(x=>byId[x.id]=x);
+  const used={}; const pIdx=(sw,l)=>{const m=/^(P|SFP)(\d+)$/.exec(l||'');if(!m)return -1;const n=+m[2]-1;return m[1]==='P'?(n<(+sw.ports||0)?n:-1):(n<(+sw.sfp||0)?(+sw.ports||0)+n:-1);};
+  d.links.forEach(l=>{const a=byId[l.a],b=byId[l.b];if(!a||!b)return;used[a.id]=used[a.id]||{};used[b.id]=used[b.id]||{};const ia=pIdx(a,l.pa),ib=pIdx(b,l.pb);if(ia>=0)used[a.id][ia]=l.type;if(ib>=0)used[b.id][ib]=l.type;});
+  let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
+  d.switches.forEach(o=>{const z=size(o);x1=Math.min(x1,o.x);y1=Math.min(y1,o.y);x2=Math.max(x2,o.x+z.w);y2=Math.max(y2,o.y+z.h);});
+  d.zones.forEach(o=>{x1=Math.min(x1,o.x);y1=Math.min(y1,o.y);x2=Math.max(x2,o.x+o.w);y2=Math.max(y2,o.y+o.h);});
+  const pad=30; x1-=pad;y1-=pad;x2+=pad;y2+=pad;
+  const COL={cobre:'#3B82D6',fibra:'#E3A008',wifi:'#13A391'}, ZC={azul:'59,130,214',verde:'47,163,107',ambar:'214,150,20',gris:'110,124,138'};
+  const LED={ok:'#2FA36B',falla:'#E0483D',pendiente:'#8A96A3'};
+  const cut=(t,n)=>{t=String(t||'');return t.length>n?t.slice(0,n-1)+'…':t;};
+  const anchor=(s1,o,off)=>{const a=size(s1),b=size(o),ax=s1.x+a.w/2,ay=s1.y+a.h/2,bx=o.x+b.w/2,by=o.y+b.h/2,dx=bx-ax,dy=by-ay;
+    if(Math.abs(dx)>Math.abs(dy)*1.2){const g=dx>0?1:-1;return{x:g>0?s1.x+a.w:s1.x,y:ay+off,nx:g,ny:0};}
+    const g=dy>0?1:-1;return{x:ax+off,y:g>0?s1.y+a.h:s1.y,nx:0,ny:g};};
+  let h='';
+  d.zones.forEach(z=>{const c=ZC[z.color]||ZC.gris;h+=`<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="14" fill="rgba(${c},.08)" stroke="rgba(${c},.55)" stroke-dasharray="6 5"/><text x="${z.x+16}" y="${z.y+26}" font-size="15" font-weight="700" fill="rgb(${c})">${esc(cut(z.name,40))}</text>`;});
+  const groups={}; d.links.forEach(l=>{const k=[l.a,l.b].sort().join('|');(groups[k]=groups[k]||[]).push(l);});
+  Object.values(groups).forEach(arr=>arr.forEach((l,i)=>{const a=byId[l.a],b=byId[l.b];if(!a||!b)return;
+    const off=(i-(arr.length-1)/2)*16,p1=anchor(a,b,off),p2=anchor(b,a,off),dist=Math.hypot(p2.x-p1.x,p2.y-p1.y),c=Math.max(40,dist*.4);
+    const c1={x:p1.x+p1.nx*c,y:p1.y+p1.ny*c},c2={x:p2.x+p2.nx*c,y:p2.y+p2.ny*c};
+    const mx=(p1.x+3*c1.x+3*c2.x+p2.x)/8,my=(p1.y+3*c1.y+3*c2.y+p2.y)/8;
+    const pn=(pp,n)=>n?(pp?pp+' '+n:n):(pp||'?'); const lab=cut(`${pn(l.pa,l.na)} ↔ ${pn(l.pb,l.nb)}`,44), lw=lab.length*6.2+16;
+    h+=`<path d="M${p1.x} ${p1.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${p2.x} ${p2.y}" fill="none" stroke="${COL[l.type]||COL.cobre}" stroke-width="2.4"${l.type==='wifi'?' stroke-dasharray="5 5"':''}/>
+      <rect x="${mx-lw/2}" y="${my-10}" width="${lw}" height="20" rx="10" fill="#fff" stroke="#CDD5DD"/><text x="${mx}" y="${my+4}" text-anchor="middle" font-size="11" fill="#17202B">${esc(lab)}</text>`;}));
+  d.switches.forEach(o=>{const z=size(o);let ports='';
+    for(let i=0;i<z.t;i++){const c=i%z.cols,r=Math.floor(i/z.cols),sq=z.cell-2,t=(used[o.id]||{})[i];ports+=`<rect x="${o.x+12+c*z.cell}" y="${o.y+54+r*z.cell}" width="${sq}" height="${sq}" rx="1.5" fill="${t?(COL[t]||COL.cobre):'#45515D'}"/>`;}
+    const sub=o.ubicacion?('📍 '+o.ubicacion):(o.modelo||'');
+    h+=`<rect x="${o.x}" y="${o.y}" width="${z.w}" height="${z.h}" rx="6" fill="#28313B" stroke="#3B4651"/>
+      <circle cx="${o.x+z.w-18}" cy="${o.y+19}" r="5" fill="${LED[o.estado]||LED.ok}"/>
+      <text x="${o.x+14}" y="${o.y+25}" font-size="15" font-weight="700" fill="#EEF2F6">${esc(cut(o.name,21))}</text>
+      <text x="${o.x+14}" y="${o.y+43}" font-size="11" fill="#9DABB8">${esc(cut(sub,24))}</text>
+      <text x="${o.x+z.w-12}" y="${o.y+43}" font-size="11" fill="#9DABB8" text-anchor="end">${esc(o.ip||'sin IP')}</text>${ports}`;});
+  const tabla=d.links.length?('<table style="margin-top:8px"><thead><tr><th>Desde</th><th>Puerto</th><th>Hacia</th><th>Puerto</th><th>Tipo</th><th>Ubicación / recorrido</th></tr></thead><tbody>'+
+    d.links.map(l=>{const a=byId[l.a],b=byId[l.b];if(!a||!b)return'';return `<tr><td>${esc(a.name)}</td><td>${esc([l.pa,l.na].filter(Boolean).join(' · '))}</td><td>${esc(b.name)}</td><td>${esc([l.pb,l.nb].filter(Boolean).join(' · '))}</td><td>${esc({cobre:'Cobre',fibra:'Fibra',wifi:'Inalámbrico'}[l.type]||'')}</td><td>${esc(l.ubic||'')}</td></tr>`;}).join('')+'</tbody></table>'):'';
+  return `<div style="page-break-inside:avoid"><svg viewBox="${x1} ${y1} ${x2-x1} ${y2-y1}" style="width:100%;max-height:620px;background:#F3F5F7;border:1px solid #ddd;border-radius:8px;font-family:Arial,sans-serif">${h}</svg></div>${tabla}`;
+}
+/* ===== Informe: registro de QA Equipos (Recepción técnica) ===== */
+function qaInformeHTML(){
+  state.qaIto=state.qaIto||{};
+  const disp={}; dispNames(state.equipos).forEach(x=>disp[x.e.id]=x.disp);
+  const W=v=>v==='C'?'<span class="badge-st" style="background:var(--c)">Conforme</span>':v==='PC'?'<span class="badge-st" style="background:var(--pc)">Observación</span>':v==='NC'?'<span class="badge-st" style="background:var(--nc)">No conforme</span>':v==='NA'?'<span class="badge-st" style="background:#9CA3AF">N/A</span>':'<span style="color:#aaa">Pendiente</span>';
+  const WP=v=>v==='C'?'<span class="badge-st" style="background:var(--c)">Pasó</span>':v==='PC'?'<span class="badge-st" style="background:var(--pc)">Parcial</span>':v==='NC'?'<span class="badge-st" style="background:var(--nc)">Falló</span>':'<span style="color:#aaa">Pendiente</span>';
+  let rows='',tot=0,rev=0,nc=0;
+  const cuenta=v=>{tot++;if(v)rev++;if(v==='NC')nc++;};
+  QA_SECCIONES.filter(x=>!x.proyecto).forEach(sec=>{
+    const lista=eqActivos().filter(e=>seccionQA(e)===sec.id); if(!lista.length)return;
+    rows+=`<tr class="sec-row"><td colspan="3">${sec.titulo}</td></tr>`;
+    lista.forEach(e=>{ const pts=qaItoPuntos(e,sec.id);
+      pts.forEach((pt,i)=>{const v=qaItoVal(e.id,pt.id);cuenta(v);rows+=`<tr><td>${i===0?'<b>'+esc(disp[e.id]||e.nombre)+'</b>':''}</td><td>${esc(pt.label)}</td><td class="center">${W(v)}</td></tr>`;}); });
+  });
+  const cal=(QA_ITO_ITEMS.calidad||[]).map(x=>({id:'cal_'+slug(x[1]),label:x[1]}));
+  let calRows=cal.map(pt=>{const v=qaItoVal('_calidad',pt.id);cuenta(v);return `<tr><td>${esc(pt.label)}</td><td class="center">${W(v)}</td></tr>`;}).join('');
+  let pruRows=QA_ITO_PRUEBAS.map(x=>{const id='pru_'+slug(x[0]),v=qaItoVal('_pruebas',id);cuenta(v);const r=((state.qaIto._res||{})['_pruebas|'+id])||'';return `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td class="center">${WP(v)}</td><td>${esc(r)}</td></tr>`;}).join('');
+  return `<p style="font-size:12px;margin:0 0 8px"><b>${rev}/${tot}</b> puntos revisados${nc?` · <b style="color:var(--nc)">${nc} no conforme(s) / fallido(s)</b>`:''}</p>
+    ${rows?`<table><thead><tr><th>Equipo</th><th>Punto de verificación</th><th class="center">Estado</th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="small">Sin equipos de estas categorías.</p>'}
+    <h3 style="font-size:13px;margin:14px 0 6px">Calidad de instalación</h3>
+    <table><thead><tr><th>Punto</th><th class="center">Estado</th></tr></thead><tbody>${calRows}</tbody></table>
+    <h3 style="font-size:13px;margin:14px 0 6px">Pruebas funcionales</h3>
+    <table><thead><tr><th>Escenario</th><th>Resultado esperado</th><th class="center">Estado</th><th>Resultado obtenido</th></tr></thead><tbody>${pruRows}</tbody></table>`;
+}
+
 async function generarInforme(){
   const btn=document.getElementById('btnInforme');
   const btnTxt=btn?btn.textContent:'';
@@ -1913,6 +1979,7 @@ async function generarInforme(){
     // Esto es lo que hacía lento el botón "Informe", sobre todo en el teléfono.
     const thumbs = await Promise.all(fotosOrd.map(o=>thumbFromDataUrl(fotoSrc(o.f), 380, 0.55)));
     let fotosHtml=fotosOrd.length?('<div class="r-photos">'+fotosOrd.map((o,i)=>`<div class="r-photo"><img src="${thumbs[i]}"><div class="cap">${esc(o.cap)}</div></div>`).join('')+'</div>'):'<p class="small">Sin fotografías cargadas.</p>';
+    const _diag=diagramaSVGInforme(), _qa=qaInformeHTML();
     document.getElementById('reporte').innerHTML=`<div>
       <div class="r-head"><div>${LOGO_REPORT}</div>
         <div class="r-meta"><b style="font-size:13px;color:#1F2933">INFORME DE INSTALACIÓN Y CONFORMIDAD</b><br>Emitido: ${new Date().toLocaleDateString('es-CL')}<br>Safecard Access Technologies</div></div>
@@ -1930,6 +1997,8 @@ async function generarInforme(){
       <div class="r-sec"><h2>Estado de equipos instalados</h2><table><thead><tr><th>Equipo</th>${INSTALL_STAGES.map(s=>`<th class="center">${s}</th>`).join('')}<th class="center">Avance</th></tr></thead><tbody>${eqRows||`<tr><td colspan="${nCols}" class="center">Sin equipos</td></tr>`}</tbody></table></div>
       <div class="r-sec"><h2>Control de calidad</h2><table><thead><tr><th>Ítem</th><th>Punto a revisar</th><th>Responsable</th><th class="center">Estado</th></tr></thead><tbody>${qcRows}</tbody></table><p style="font-size:11px;margin-top:6px;color:#777">No conformidades: <b style="color:#DC2626">${nc}</b> · Conformidad global: <b>${conf}%</b></p></div>
       <div class="r-sec"><h2>Observaciones y hallazgos</h2>${obsHtml}${state.cierreObs?`<p style="font-size:12px;margin-top:8px"><b>Cierre:</b> ${esc(state.cierreObs)}</p>`:''}</div>
+      ${_diag?`<div class="r-sec"><h2>Diagrama de red (switches)</h2>${_diag}</div>`:''}
+      <div class="r-sec"><h2>QA Equipos · Recepción técnica</h2>${_qa}</div>
       <div class="r-sec"><h2>Respaldo fotográfico</h2>${fotosHtml}</div>
     </div>`;
     setTimeout(()=>{ window.print(); if(btn){btn.disabled=false;btn.textContent=btnTxt;} },120);
