@@ -435,9 +435,10 @@
       </div>
     </div>
     <div style="margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <button class="btn" style="border-color:#7C3AED;color:#7C3AED" onclick="vincularConRedes()">🔗 Vincular con archivo de Redes (nombre + IP)</button>
+      <button class="btn" style="border-color:#7C3AED;color:#7C3AED" onclick="vincularConRedes()">📡 Traer IPs del Archivo de Redes (Check List)</button>
+      <button class="btn" style="border-color:#0E7490;color:#0E7490" onclick="rotularEnPlanilla()">🏷️ Rotular en planilla</button>
       <button class="btn" style="border-color:var(--nc);color:var(--nc)" onclick="validarIPs()">✅ Validar IPs</button>
-      <input type="text" id="redesLinkManual" placeholder="O pega aquí el link de la pestaña en Redes Safecard (si el nombre no coincide)" style="flex:1;min-width:260px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px">
+      <input type="text" id="redesLinkManual" placeholder="Opcional: pega el link de la pestaña si el Check List no lo tiene" style="flex:1;min-width:260px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px">
       <span class="small" id="vincularRedesStatus" style="font-weight:600"></span>
     </div>
     <div id="equiposList"></div>
@@ -1551,6 +1552,33 @@ function mejorCoincidenciaTabRed_(nombreProyecto, tabs){
   }
   return best;
 }
+/* ===== Archivo de Redes desde el Check List Operaciones =====
+   Columna F "Archivo de Redes" de la hoja "Proyectos Safecard" tiene el link
+   (archivo + gid) a la pestaña del proyecto. Se busca por ID de proyecto
+   (N° de servidor) y, si hay varias filas con ese ID, por nombre. */
+window.CHECKLIST_SHEET_ID="1TnBCaa2ZTxpc-NWXaVUKb2v3vROGfITJ2fUGwyUv_ks";
+window.CHECKLIST_TAB="Proyectos Safecard";
+async function linkRedesDesdeChecklist_(tok){
+  const rango=encodeURIComponent("'"+window.CHECKLIST_TAB+"'!D3:F3000");
+  const url='https://sheets.googleapis.com/v4/spreadsheets/'+window.CHECKLIST_SHEET_ID+'?includeGridData=true&ranges='+rango
+    +'&fields='+encodeURIComponent('sheets.data.rowData.values(formattedValue,hyperlink,textFormatRuns.format.link.uri)');
+  const res=await fetch(url,{headers:{Authorization:'Bearer '+tok}});
+  if(!res.ok) throw new Error('No se pudo leer el Check List ('+res.status+'). Verifica que tu cuenta tenga acceso a la planilla.');
+  const data=await res.json();
+  const rows=(((data.sheets||[])[0]||{}).data||[])[0]?.rowData||[];
+  const linkDe=c=>{ if(!c)return ''; if(c.hyperlink)return c.hyperlink; const r=(c.textFormatRuns||[]).find(x=>x.format&&x.format.link&&x.format.link.uri); return r?r.format.link.uri:''; };
+  const lista=rows.map(r=>{const v=r.values||[];return{id:String((v[0]||{}).formattedValue||'').trim(),nombre:String((v[1]||{}).formattedValue||'').trim(),link:linkDe(v[2])};})
+                  .filter(x=>x.link&&/spreadsheets\/d\//.test(x.link));
+  const pid=String(state.proyecto.pid||'').trim(), nom=normalizaTextoRed_(state.proyecto.nombre||'');
+  let cands=pid?lista.filter(x=>x.id===pid):[];
+  if(cands.length>1&&nom){ const n=cands.filter(x=>{const a=normalizaTextoRed_(x.nombre);return a===nom||a.includes(nom)||nom.includes(a);}); if(n.length)cands=n; }
+  if(!cands.length&&nom) cands=lista.filter(x=>normalizaTextoRed_(x.nombre)===nom);
+  if(!cands.length&&nom) cands=lista.filter(x=>{const a=normalizaTextoRed_(x.nombre);return a.length>3&&(a.includes(nom)||nom.includes(a));});
+  return cands[0]||null;
+}
+/* Lee la pestaña por encabezados (formato nuevo: CATEGORIA · TIPO DE EQUIPO · ID · IP ·
+   DESCRIPCION · OBS · INSTALADO? · CONEXION SWITCH · ROTULO). Si no hay encabezados,
+   usa el formato antiguo (IP, descripción, sector). Guarda la fila real para escribir. */
 async function fetchRedesRows_(spreadsheetId, tabTitle, tok){
   const range=encodeURIComponent("'"+tabTitle+"'");
   const url='https://sheets.googleapis.com/v4/spreadsheets/'+spreadsheetId+'/values/'+range+'?valueRenderOption=FORMATTED_VALUE';
@@ -1559,31 +1587,55 @@ async function fetchRedesRows_(spreadsheetId, tabTitle, tok){
   const data=await res.json();
   const values=data.values||[];
   const IP_RE=/^\d{1,3}(\.\d{1,3}){3}$/;
+  const N=x=>normalizaTextoRed_(x).replace(/[^a-z0-9 ]/g,'').trim();
+  const colLetra=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;};
+  let H=null, hRow=-1;
+  for(let r=0;r<Math.min(values.length,15);r++){
+    const row=(values[r]||[]).map(N);
+    if(row.includes('ip')&&row.some(x=>x.startsWith('descripcion'))){
+      const f=(...k)=>row.findIndex(x=>k.some(kk=>x===kk||x.startsWith(kk)));
+      H={cat:f('categoria'),tipo:f('tipo de equipo','tipo'),id:f('id'),ip:row.indexOf('ip'),desc:f('descripcion'),obs:f('obs','ubicacion','sector'),
+         inst:f('instalado'),con:f('conexion switch','conexion'),rot:f('rotulo'),det:f('detalles')};
+      hRow=r; break;
+    }
+  }
   const filas=[];
-  values.forEach(row=>{
+  if(H){
+    const g=(row,i)=>i>=0?String(row[i]||'').trim():'';
+    for(let r=hRow+1;r<values.length;r++){
+      const row=values[r]||[]; const ip=g(row,H.ip);
+      if(!IP_RE.test(ip)) continue;
+      filas.push({ip,descripcion:g(row,H.desc),sector:g(row,H.obs),tipo:g(row,H.tipo),idEq:g(row,H.id),categoria:g(row,H.cat),
+        instalado:g(row,H.inst),conexion:g(row,H.con),rotulo:g(row,H.rot),fila:r+1,
+        colInst:H.inst>=0?colLetra(H.inst):'',colCon:H.con>=0?colLetra(H.con):'',colRot:H.rot>=0?colLetra(H.rot):''});
+    }
+    return filas;
+  }
+  values.forEach((row,r)=>{
     for(let i=0;i<row.length;i++){
       if(IP_RE.test((row[i]||'').trim())){
-        const ip=row[i].trim();
         const descripcion=(row[i+1]||'').trim();
-        const sector=(row[i+2]||'').trim();
-        if(descripcion) filas.push({ip,descripcion,sector});
+        if(descripcion) filas.push({ip:row[i].trim(),descripcion,sector:(row[i+2]||'').trim(),fila:r+1});
         break;
       }
     }
   });
   return filas;
 }
+/* Puntaje equipo ↔ fila: tipo de equipo (descripción + modelo) y ubicación (OBS vs sector) */
 function scoreMatch_(nombreEquipo, sectorEquipo, fila){
-  const a=normalizaTextoRed_(nombreEquipo), b=normalizaTextoRed_(fila.descripcion);
-  if(!a||!b) return 0;
-  if(a===b) return 100;
-  const wa=a.split(' ').filter(w=>w.length>2), wb=b.split(' ').filter(w=>w.length>2);
-  if(!wa.length) return 0;
-  let comunes=0; wa.forEach(w=>{ if(wb.includes(w)) comunes++; });
-  let score=Math.round(comunes/wa.length*70);
-  if(sectorEquipo&&fila.sector&&normalizaTextoRed_(sectorEquipo)===normalizaTextoRed_(fila.sector)) score+=20;
-  if(a.includes(b)||b.includes(a)) score+=15;
-  return Math.min(score,99);
+  const W=x=>normalizaTextoRed_(x).replace(/\b\d+\b$/,'').replace(/[^a-z0-9 ]/g,' ').split(' ').filter(w=>w.length>1);
+  const sin=x=>x.replace(/^(poe|wifi|wi|fi|de|la|el|v\d)$/,'');
+  const a=W(nombreEquipo).map(sin).filter(Boolean), b=W(fila.descripcion+' '+(fila.tipo||'')).map(sin).filter(Boolean);
+  if(!a.length||!b.length) return 0;
+  const alias={map:['map2nd','mikrotik'],unifi:['uap'],wap:['wap'],lpr:['hikvision','camara','ids'],safetouch:['vguang','dw200'],generico:['dingtian'],
+               controlador:['generico','dingtian'],servidor:['server','minipc'],router:['l009'],pc:['pcg','citofonia','guardia']};
+  let comunes=0;
+  a.forEach(w=>{ if(b.includes(w)||(alias[w]||[]).some(x=>b.some(y=>y.startsWith(x)))||b.some(y=>y.length>2&&(y.startsWith(w)||w.startsWith(y)))) comunes++; });
+  let score=Math.round(comunes/a.length*70);
+  const s1=normalizaTextoRed_(sectorEquipo), s2=normalizaTextoRed_(fila.sector);
+  if(s1&&s2){ if(s1===s2) score+=25; else if(s1.includes(s2)||s2.includes(s1)) score+=15; }
+  return Math.min(score,100);
 }
 let _redesFilasCache=[];
 function parseLinkRedes_(url){
@@ -1599,92 +1651,154 @@ async function vincularConRedes(){
   status.style.color='var(--muted)';status.textContent='Autorizando acceso a Sheets…';
   ensureSheetsToken(async(tok)=>{
     try{
-      let filas=null, encontrado=null;
-      if(linkManual){
-        const parsed=parseLinkRedes_(linkManual);
-        if(!parsed){status.textContent='⚠ No reconocí ese link. Debe ser una URL de Google Sheets.';status.style.color='var(--nc)';return;}
-        status.textContent='Abriendo la pestaña del link pegado…';
+      let link=linkManual, origen='link pegado';
+      if(!link){
+        status.textContent='Buscando el proyecto en el Check List Operaciones…';
+        const c=await linkRedesDesdeChecklist_(tok);
+        if(c){ link=c.link; origen='Check List ('+(c.id?c.id+' · ':'')+c.nombre+')'; }
+      }
+      let encontrado=null;
+      if(link){
+        const parsed=parseLinkRedes_(link);
+        if(!parsed){status.textContent='⚠ El link del Archivo de Redes no es una URL de Google Sheets válida.';status.style.color='var(--nc)';return;}
         const tabs=await sheetsListTabsRed_(parsed.sid, tok);
         let tab=parsed.gid ? tabs.find(t=>String(t.sheetId)===String(parsed.gid)) : null;
-        if(!tab) tab=tabs[0]; // si no venía gid en el link, usa la primera pestaña
-        if(!tab){status.textContent='⚠ No se encontró ninguna pestaña en ese archivo.';status.style.color='var(--nc)';return;}
-        encontrado={sid:parsed.sid, tab:tab.title};
+        if(!tab) tab=tabs[0];
+        if(!tab){status.textContent='⚠ No se encontró la pestaña del link.';status.style.color='var(--nc)';return;}
+        encontrado={sid:parsed.sid, gid:tab.sheetId, tab:tab.title};
       }else{
-        if(!state.proyecto.nombre){alert('Este proyecto no tiene nombre definido.');return;}
-        status.textContent='Buscando la pestaña del proyecto en los archivos de Redes…';
+        // respaldo: buscar por nombre de pestaña en los 3 archivos de Redes
+        if(!state.proyecto.nombre){alert('Este proyecto no tiene nombre ni ID definido.');return;}
+        status.textContent='No está en el Check List; buscando por nombre en los archivos de Redes…';
         for(const sid of window.REDES_SHEET_IDS){
           const tabs=await sheetsListTabsRed_(sid, tok);
           const match=mejorCoincidenciaTabRed_(state.proyecto.nombre, tabs);
-          if(match){ encontrado={sid,tab:match.title}; break; }
+          if(match){ encontrado={sid,gid:match.sheetId,tab:match.title}; origen='búsqueda por nombre'; break; }
         }
-        if(!encontrado){status.textContent='⚠ No se encontró una pestaña que coincida con "'+state.proyecto.nombre+'". Pega el link directo de la pestaña en el campo de al lado.';status.style.color='var(--nc)';return;}
+        if(!encontrado){status.textContent='⚠ El proyecto "'+(state.proyecto.pid||state.proyecto.nombre)+'" no tiene Archivo de Redes en el Check List. Pega el link de su pestaña en el campo de al lado.';status.style.color='var(--nc)';return;}
       }
       status.textContent='Leyendo equipos de "'+encontrado.tab+'"…';
-      filas=await fetchRedesRows_(encontrado.sid, encontrado.tab, tok);
-      if(!filas.length){status.textContent='⚠ La pestaña "'+encontrado.tab+'" se encontró pero no se pudieron leer filas de equipos.';status.style.color='var(--nc)';return;}
+      const filas=await fetchRedesRows_(encontrado.sid, encontrado.tab, tok);
+      if(!filas.length){status.textContent='⚠ La pestaña "'+encontrado.tab+'" no tiene filas con IP.';status.style.color='var(--nc)';return;}
       _redesFilasCache=filas;
-      status.textContent='✅ '+filas.length+' fila(s) leídas de "'+encontrado.tab+'". Revisa el emparejamiento abajo.';status.style.color='var(--green)';
-      abrirModalMatchRedes_(filas);
+      state.proyecto.redesLink={sid:encontrado.sid,gid:encontrado.gid,tab:encontrado.tab}; dirty();
+      status.textContent='✅ '+filas.length+' equipo(s) leídos de "'+encontrado.tab+'" ('+origen+'). Revisa el emparejamiento.';status.style.color='var(--green)';
+      abrirModalMatchRedes_(filas, encontrado.tab);
     }catch(e){
       status.textContent='⚠ Error: '+(e.message||e);status.style.color='var(--nc)';
     }
   }, (msg)=>{ status.textContent='⚠ '+msg; status.style.color='var(--nc)'; });
 }
-function abrirModalMatchRedes_(filas){
+function abrirModalMatchRedes_(filas, tabTitle){
   const disp={};dispNames(state.equipos).forEach(x=>disp[x.e.id]=x.disp);
-  const propuestas=state.equipos.map(e=>{
-    let mejor=null,mejorScore=0;
-    filas.forEach(f=>{ const s=scoreMatch_(e.nombre,e.sector,f); if(s>mejorScore){mejorScore=s;mejor=f;} });
-    return {id:e.id, nombre:disp[e.id]||e.nombre, sector:e.sector, ipActual:e.ip||'', propuesta:(mejorScore>=45?mejor:null), score:mejorScore};
-  });
-  const opciones=filas.map((f,i)=>`<option value="${i}">${esc(f.descripcion)} — ${esc(f.ip)}${f.sector?(' ('+esc(f.sector)+')'):''}</option>`).join('');
+  const lista=eqActivos();
+  // asignación 1 a 1: primero los pares de mayor puntaje, cada fila de red se usa una sola vez
+  const pares=[];
+  lista.forEach(e=>filas.forEach((f,i)=>{ const sc=scoreMatch_(e.nombre,e.sector,f); if(sc>=45) pares.push({e,i,sc}); }));
+  // si el equipo ya tenía IP y existe en la planilla, se respeta
+  const asign={}, usada=new Set();
+  lista.forEach(e=>{ const i=filas.findIndex(f=>f.ip===(e.ip||'').trim()); if(i>=0&&!usada.has(i)){asign[e.id]=i;usada.add(i);} });
+  pares.sort((x,y)=>y.sc-x.sc).forEach(p=>{ if(asign[p.e.id]!=null||usada.has(p.i))return; asign[p.e.id]=p.i; usada.add(p.i); });
+  const opciones=filas.map((f,i)=>`<option value="${i}">${esc(f.ip)} · ${esc(f.descripcion)}${f.sector?(' · '+esc(f.sector)):''}</option>`).join('');
   const modal=document.createElement('div');
-  modal.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
-  modal.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:720px;width:100%;max-height:85vh;overflow:auto;padding:20px">
-    <h2 style="margin-bottom:4px">🔗 Revisar emparejamiento con Redes Safecard</h2>
-    <p class="small" style="margin-bottom:14px;color:var(--muted)">Se propone automáticamente la IP más probable para cada equipo. Revisa y corrige donde haga falta antes de aplicar — es un emparejamiento por nombre, puede fallar en casos ambiguos.</p>
-    <div id="matchRedesBody"></div>
-    <div style="margin-top:16px;display:flex;gap:10px">
-      <button class="btn primary" style="background:var(--or);color:#fff;border-color:var(--or)" onclick="aplicarMatchRedes_()">✓ Aplicar IPs seleccionadas</button>
-      <button class="btn" onclick="this.closest('div[style*=fixed]')?.remove();document.body.removeChild(document.getElementById('modalMatchRedes'))">Cancelar</button>
-    </div>
-  </div>`;
   modal.id='modalMatchRedes';
+  modal.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px';
+  modal.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:1100px;width:100%;max-height:90vh;display:flex;flex-direction:column;padding:18px">
+    <h2 style="margin-bottom:2px">📡 IPs del Archivo de Redes · ${esc(tabTitle||'')}</h2>
+    <p class="small" style="margin-bottom:10px;color:var(--muted)">Se propone la fila de la planilla para cada equipo (por tipo y ubicación; cada fila se usa una sola vez). Corrige lo que haga falta y completa el <b>rótulo</b> y la <b>conexión al switch</b>: con <b>🏷️ Rotular en planilla</b> se escriben en la pestaña.</p>
+    <div style="overflow:auto;flex:1"><table style="width:100%;border-collapse:collapse;font-size:13px" id="matchRedesBody">
+      <thead><tr style="position:sticky;top:0;background:#fff"><th style="text-align:left;padding:6px">Equipo (Seguimiento)</th><th style="text-align:left;padding:6px">Fila del Archivo de Redes</th><th style="text-align:left;padding:6px">Rótulo</th><th style="text-align:left;padding:6px">Conexión switch</th></tr></thead>
+      <tbody>${lista.map(e=>{const i=asign[e.id];const f=i!=null?filas[i]:null;
+        return `<tr data-eqid="${e.id}" style="border-top:1px solid var(--line)">
+          <td style="padding:6px"><b>${esc(disp[e.id]||e.nombre)}</b><div class="small" style="color:var(--muted)">${esc(e.sector||'')}</div></td>
+          <td style="padding:6px"><select class="mr-fila" style="width:100%;border:1px solid var(--line);border-radius:6px;padding:5px"><option value="">— sin fila (${esc(e.ip||'sin IP')}) —</option>${opciones}</select></td>
+          <td style="padding:6px"><input class="mr-rot" value="${esc(e.rotulo||(f&&f.rotulo)||'')}" placeholder="${esc(disp[e.id]||e.nombre)}" style="width:100%;border:1px solid var(--line);border-radius:6px;padding:5px"></td>
+          <td style="padding:6px"><input class="mr-con" value="${esc(e.conexionSwitch||(f&&f.conexion)||'')}" placeholder="Ej: Switch 8P 1 · P3" style="width:100%;border:1px solid var(--line);border-radius:6px;padding:5px"></td></tr>`;}).join('')}</tbody></table></div>
+    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn primary" style="background:var(--or);color:#fff;border-color:var(--or)" onclick="aplicarMatchRedes_()">✓ Aplicar IPs</button>
+      <button class="btn" style="border-color:#0E7490;color:#0E7490" onclick="aplicarMatchRedes_(true)">✓ Aplicar y rotular en planilla</button>
+      <button type="button" style="border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 16px;font-weight:700;cursor:pointer" onclick="document.getElementById('modalMatchRedes').remove()">Cancelar</button>
+    </div></div>`;
   document.body.appendChild(modal);
-  const body=document.getElementById('matchRedesBody');
-  body.innerHTML=propuestas.map(p=>`
-    <div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)">
-      <span style="flex:1;font-weight:600">${esc(p.nombre)}</span>
-      <select data-eqid="${p.id}" style="flex:1;border:1px solid var(--line);border-radius:6px;padding:4px 6px">
-        <option value="">— sin cambio (${p.ipActual||'sin IP'}) —</option>
-        ${opciones}
-      </select>
-    </div>`).join('');
-  // Preseleccionar la propuesta automática de cada fila
-  propuestas.forEach(p=>{
-    if(!p.propuesta) return;
-    const sel=body.querySelector(`select[data-eqid="${p.id}"]`);
-    if(!sel) return;
-    const idx=filas.indexOf(p.propuesta);
-    if(idx>=0) sel.value=String(idx);
-  });
+  modal.querySelectorAll('tr[data-eqid]').forEach(tr=>{const i=asign[tr.dataset.eqid]; if(i!=null) tr.querySelector('.mr-fila').value=String(i);});
 }
-function aplicarMatchRedes_(){
-  const modal=document.getElementById('modalMatchRedes');
-  if(!modal)return;
+function aplicarMatchRedes_(rotular){
+  const modal=document.getElementById('modalMatchRedes'); if(!modal)return;
   let aplicadas=0;
-  modal.querySelectorAll('select[data-eqid]').forEach(sel=>{
-    if(sel.value===''){return;}
-    const idx=parseInt(sel.value,10);
-    const fila=_redesFilasCache[idx];
-    const e=state.equipos.find(x=>x.id===sel.getAttribute('data-eqid'));
-    if(e&&fila){e.ip=fila.ip;aplicadas++;}
+  modal.querySelectorAll('tr[data-eqid]').forEach(tr=>{
+    const e=state.equipos.find(x=>x.id===tr.dataset.eqid); if(!e)return;
+    const v=tr.querySelector('.mr-fila').value;
+    e.rotulo=tr.querySelector('.mr-rot').value.trim();
+    e.conexionSwitch=tr.querySelector('.mr-con').value.trim();
+    if(v===''){ delete e.redesFila; return; }
+    const f=_redesFilasCache[+v]; if(!f)return;
+    e.ip=f.ip; e.redesId=f.idEq||''; e.redesFila=f.fila; aplicadas++;
   });
   modal.remove();
   renderEquipos();dirty();
   const status=document.getElementById('vincularRedesStatus');
-  if(status){status.textContent='✅ '+aplicadas+' equipo(s) actualizados con su IP.';status.style.color='var(--green)';}
+  if(status){status.textContent='✅ '+aplicadas+' equipo(s) con IP del Archivo de Redes.';status.style.color='var(--green)';}
+  if(rotular) rotularEnPlanilla();
 }
+/* ===== Rotular en planilla: escribe ROTULO, INSTALADO? y CONEXION SWITCH en la pestaña ===== */
+let _sheetsWriteToken=null,_sheetsWriteClient=null;
+function ensureSheetsWriteToken(cb, errcb){
+  if(!window.google||!google.accounts||!google.accounts.oauth2){errcb&&errcb('Google aún no carga. Reintenta en unos segundos.');return;}
+  if(!_sheetsWriteClient){
+    _sheetsWriteClient=google.accounts.oauth2.initTokenClient({
+      client_id:window.GOOGLE_CLIENT_ID,
+      scope:'https://www.googleapis.com/auth/spreadsheets',
+      callback:(resp)=>{ if(resp&&resp.access_token){_sheetsWriteToken=resp.access_token;_sheetsToken=resp.access_token;cb(_sheetsWriteToken);} else errcb&&errcb('No se autorizó la edición de la planilla.'); }
+    });
+  }
+  if(_sheetsWriteToken) cb(_sheetsWriteToken); else _sheetsWriteClient.requestAccessToken({prompt:''});
+}
+/* conexión al switch tomada del Diagrama Switch, si el equipo está dibujado ahí */
+function conexionDesdeDiagrama_(e){
+  const d=state.diagramaRed; if(!d)return '';
+  const nodo=(d.switches||[]).find(x=>x.eqId===e.id); if(!nodo)return '';
+  const l=(d.links||[]).find(k=>k.b===nodo.id||k.a===nodo.id); if(!l)return '';
+  const otroId=l.a===nodo.id?l.b:l.a, puerto=l.a===nodo.id?l.pb:l.pa, otro=(d.switches||[]).find(x=>x.id===otroId);
+  return otro?(otro.name+(puerto?' · '+puerto:'')):'';
+}
+async function rotularEnPlanilla(){
+  if(!requiereEditar())return;
+  const status=document.getElementById('vincularRedesStatus');
+  const L=state.proyecto.redesLink;
+  if(!L||!L.sid||!L.tab){ alert('Primero usa "📡 Traer IPs del Archivo de Redes" para vincular la pestaña del proyecto.'); return; }
+  const disp={};dispNames(state.equipos).forEach(x=>disp[x.e.id]=x.disp);
+  const conFila=eqActivos().filter(e=>e.redesFila);
+  if(!conFila.length){ alert('Ningún equipo está asociado a una fila del Archivo de Redes todavía.'); return; }
+  status.style.color='var(--muted)';status.textContent='Autorizando edición de la planilla…';
+  ensureSheetsWriteToken(async(tok)=>{
+    try{
+      status.textContent='Leyendo columnas de "'+L.tab+'"…';
+      const filas=await fetchRedesRows_(L.sid, L.tab, tok);
+      const porFila={}; filas.forEach(f=>porFila[f.fila]=f);
+      const data=[]; let n=0, sinCol=false;
+      conFila.forEach(e=>{
+        const f=porFila[e.redesFila]; if(!f)return;
+        if(f.ip!==(e.ip||'').trim()) return;          // la planilla cambió: no escribir en una fila equivocada
+        const rot=e.rotulo||disp[e.id]||e.nombre;
+        const con=e.conexionSwitch||conexionDesdeDiagrama_(e);
+        const inst=Array.isArray(e.etapas)&&e.etapas[INSTALL_STAGES.length-1];
+        const put=(col,val)=>{ if(!col){sinCol=true;return;} data.push({range:"'"+L.tab+"'!"+col+f.fila,values:[[val]]}); };
+        put(f.colRot, rot);
+        if(con) put(f.colCon, con);
+        if(f.colInst) put(f.colInst, inst?true:false);
+        n++;
+      });
+      if(!data.length){ status.textContent='⚠ No hay nada que escribir (revisa que la pestaña tenga columnas ROTULO / INSTALADO? / CONEXION SWITCH).'; status.style.color='var(--nc)'; return; }
+      if(!confirm('Se escribirá en "'+L.tab+'" el rótulo'+(sinCol?'':' , instalado y conexión al switch')+' de '+n+' equipo(s).\n\n¿Continuar?')) { status.textContent=''; return; }
+      const res=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+L.sid+'/values:batchUpdate',{method:'POST',
+        headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json'},body:JSON.stringify({valueInputOption:'USER_ENTERED',data})});
+      if(!res.ok){ const t=await res.text(); throw new Error(res.status===403?'tu cuenta no tiene permiso de edición en ese Archivo de Redes':('Sheets respondió '+res.status+': '+t.slice(0,160))); }
+      state.proyecto.redesRotuladoEl=hoyISO(); dirty();
+      status.textContent='✅ '+n+' equipo(s) rotulados en "'+L.tab+'".'; status.style.color='var(--green)';
+    }catch(e){ status.textContent='⚠ No se pudo rotular: '+(e.message||e); status.style.color='var(--nc)'; }
+  }, (msg)=>{ status.textContent='⚠ '+msg; status.style.color='var(--nc)'; });
+}
+
 function cargarDrive(){
   if(!driveConfigOk()){alert('Falta configurar Google Drive.\n\nHay que pegar el Client ID y la API Key de Google en el archivo (ver instrucciones al final del archivo / pídele a soporte).');return;}
   if(!window.google||!google.accounts||!google.accounts.oauth2){alert('Google aún no carga. Verifica tu conexión y reintenta en unos segundos.');return;}
