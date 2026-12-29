@@ -2044,7 +2044,7 @@ function qaInformeHTML(){
   state.qaIto=state.qaIto||{};
   const disp={}; dispNames(state.equipos).forEach(x=>disp[x.e.id]=x.disp);
   const W=v=>v==='C'?'<span class="badge-st" style="background:var(--c)">Conforme</span>':v==='PC'?'<span class="badge-st" style="background:var(--pc)">Observación</span>':v==='NC'?'<span class="badge-st" style="background:var(--nc)">No conforme</span>':v==='NA'?'<span class="badge-st" style="background:#9CA3AF">N/A</span>':'<span style="color:#aaa">Pendiente</span>';
-  const WP=v=>v==='C'?'<span class="badge-st" style="background:var(--c)">Pasó</span>':v==='PC'?'<span class="badge-st" style="background:var(--pc)">Parcial</span>':v==='NC'?'<span class="badge-st" style="background:var(--nc)">Falló</span>':'<span style="color:#aaa">Pendiente</span>';
+  const WP=v=>v==='C'?'<span class="badge-st" style="background:var(--c)">Pasó</span>':v==='PC'?'<span class="badge-st" style="background:var(--pc)">Parcial</span>':v==='NC'?'<span class="badge-st" style="background:var(--nc)">Falló</span>':v==='NA'?'<span class="badge-st" style="background:#9CA3AF">No aplica</span>':'<span style="color:#aaa">Pendiente</span>';
   let rows='',tot=0,rev=0,nc=0;
   const cuenta=v=>{tot++;if(v)rev++;if(v==='NC')nc++;};
   QA_SECCIONES.filter(x=>!x.proyecto).forEach(sec=>{
@@ -2513,7 +2513,7 @@ const QA_ITO_ITEMS={
 };
 /* Pruebas funcionales: escenario + resultado esperado (se marcan Pasó / Parcial / Falló y se anota lo obtenido) */
 const QA_ITO_PRUEBAS=[["Ingreso de residente autorizado (peatonal)", "Acceso permitido y evento registrado en plataforma"], ["Ingreso de patente autorizada (vehicular)", "Barrera abre y registra la patente"], ["Rechazo de credencial / patente no autorizada", "Acceso denegado, sin apertura"], ["Invitación de visita peatonal", "Acceso temporal válido funciona y caduca correctamente"], ["Registro y límite de delivery", "Respeta el tiempo máximo configurado"], ["Botón SOS del videoportero", "Genera alerta y llamada a guardia"], ["Llamada de videoportero a conserjería", "Audio/video correcto y apertura remota funciona"], ["Corte de energía / paso a UPS", "Sistema sigue operativo por el tiempo de autonomía definido"], ["Sincronización con plataforma SafeCard", "Los eventos aparecen en línea sin demora"], ["Respaldo de grabación de cámaras", "Video almacenado y recuperable"]];
-const QA_PRUEBA_OPTS=[['C','✓ Pasó'],['PC','! Parcial'],['NC','✕ Falló']];
+const QA_PRUEBA_OPTS=[['C','✓ Pasó'],['PC','! Parcial'],['NC','✕ Falló'],['NA','N/A']];
 function seccionQA(e){
   const n=String(e.nombre||'').toLowerCase(), t=tipoEquipo(e.nombre);
   if(/loop|sensor vehicular/.test(n)) return 'vehicular';
