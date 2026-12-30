@@ -2544,6 +2544,23 @@ function setQaIto(key,item,v){
   if(state.qaIto[key][item]===v) delete state.qaIto[key][item]; else state.qaIto[key][item]=v;
   renderQAEquipos(); dirty();
 }
+const qaItoPts={};
+function marcarTodosQaIto(key,v){
+  if(!requiereEditar())return;
+  const ids=qaItoPts[key]||[]; if(!ids.length)return;
+  state.qaIto[key]=state.qaIto[key]||{};
+  ids.forEach(id=>{ if(v) state.qaIto[key][id]=v; else delete state.qaIto[key][id]; });
+  renderQAEquipos(); dirty();
+}
+function marcarSeccionQaIto(secId){
+  if(!requiereEditar())return;
+  const keys=(qaItoSecKeys[secId]||[]); if(!keys.length)return;
+  const pend=keys.reduce((n,k)=>n+(qaItoPts[k]||[]).filter(id=>!qaItoVal(k,id)).length,0);
+  if(!confirm(`¿Marcar como Conforme los ${pend} punto(s) pendientes de esta sección?\n(Los que ya tienen respuesta no se cambian.)`))return;
+  keys.forEach(k=>{state.qaIto[k]=state.qaIto[k]||{};(qaItoPts[k]||[]).forEach(id=>{if(!state.qaIto[k][id])state.qaIto[k][id]='C';});});
+  renderQAEquipos(); dirty();
+}
+const qaItoSecKeys={};
 function toggleQaIto(key){ qaItoOpen.has(key)?qaItoOpen.delete(key):qaItoOpen.add(key); renderQAEquipos(); }
 function qaItoBotones(key,it,opts){
   const v=qaItoVal(key,it.id);
@@ -2559,10 +2576,14 @@ function qaItoCard(key, titulo, sub, puntos, cfg){
   const hechos=vals.filter(Boolean).length, nc=vals.filter(v=>v==='NC').length, pc=vals.filter(v=>v==='PC').length;
   const st=!hechos?['Pendiente','']:(nc?['No conforme','s-nc']:(hechos<puntos.length?['En revisión','']:(pc?['Con observación','s-pc']:['Conforme','s-c'])));
   const open=qaItoOpen.has(key);
+  qaItoPts[key]=puntos.map(p=>p.id);
   let cuerpo='';
   if(open){
     let cat='';
-    cuerpo='<div style="padding:4px 14px 12px">'+puntos.map(p=>{
+    const bulk=(cfg.opts||QA_ITO_OPTS).map(([c,l])=>`<button class="qcb ${c.toLowerCase()}" onclick="marcarTodosQaIto('${key}','${c}')">${l}</button>`).join('')
+      +`<button class="qcb" onclick="marcarTodosQaIto('${key}','')">Limpiar</button>`;
+    cuerpo=`<div style="padding:10px 14px 0"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#F6F7F9;border:1px solid var(--line);border-radius:10px;padding:8px 10px"><span class="small" style="font-weight:800;color:var(--muted);margin-right:4px">MARCAR TODOS:</span>${bulk}</div></div>`
+      +'<div style="padding:4px 14px 12px">'+puntos.map(p=>{
       const h=(p.cat&&p.cat!==cat)?`<div class="small" style="font-weight:800;margin:10px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">${esc(p.cat)}</div>`:''; cat=p.cat;
       const res=cfg.resultado?`<input type="text" placeholder="Resultado obtenido…" value="${esc(((state.qaIto._res||{})[key+'|'+p.id])||'')}" oninput="setQaItoRes('${key}','${p.id}',this.value)" style="margin-top:6px;width:100%">`:'';
       return h+`<div style="padding:8px 0;border-bottom:1px dashed var(--line)"><div style="font-size:13.5px;margin-bottom:6px">${esc(p.label)}${p.hint?` <span class="small" style="color:var(--muted)">(${cfg.resultado?'Esperado: ':''}${esc(p.hint)})</span>`:''}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${qaItoBotones(key,p,cfg.opts)}</div>${res}</div>`;
@@ -2596,7 +2617,9 @@ function renderQAEquipos(){
       cards=lista.map(e=>{ const pts=qaItoPuntos(e,sec.id); pts.forEach(p=>{totP++;const v=qaItoVal(e.id,p.id);if(v)totH++;if(v==='NC')totNC++;}); return qaItoCard(e.id, disp[e.id]||e.nombre, e.sector||'', pts); }).join('');
     }
     const n=sec.proyecto?'':` <span class="small" style="color:var(--muted)">· ${grupos[sec.id].length} equipo(s)</span>`;
-    return `<div style="margin-top:16px"><h3 style="font-size:15px;margin:0 0 8px">${sec.titulo}${n}</h3>${cards}</div>`;
+    qaItoSecKeys[sec.id]=sec.proyecto?['_calidad','_pruebas']:grupos[sec.id].map(e=>e.id);
+    const bSec=`<button class="qcb c" style="margin-left:auto;font-size:12px" onclick="marcarSeccionQaIto('${sec.id}')">✓ Todos conformes</button>`;
+    return `<div style="margin-top:16px"><h3 style="font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span>${sec.titulo}${n}</span>${bSec}</h3>${cards}</div>`;
   }).join('');
   cont.innerHTML=html||'<p class="small" style="color:var(--muted)">El proyecto no tiene equipos de estas categorías.</p>';
   const r=document.getElementById('qaItoResumen');
@@ -2983,7 +3006,7 @@ window.GOOGLE_CLIENT_ID = "722203246514-2ljn6due7pt0ihiv8d00ffmu2bbp0if8.apps.go
 window.DEVOLUCION_ENDPOINT = "https://script.google.com/macros/s/AKfycby8YuBqOTDnMVEK6svBzViA8g8kTxfoe2DCctsAaTxlPEFMN6S71ipzpOloG9XNUrwBSg/exec";
 window.GOOGLE_API_KEY   = "AIzaSyCyag0lPAOWJTqj0x1Bj-iaOGO3bVXOxnQ";
 /* Correos que PUEDEN editar/actualizar el avance (jefes de cuadrilla + jefe de área). El resto: solo lectura. */
-window.EDITORES = ["nicolas.jara@safecard.cl","fabian.pavez@safecard.cl","matias.silva@safecard.cl","francisco.morales@safecard.cl","ignacio.fuentes@safecard.cl","pablo.abarca@safecard.cl"];
+window.EDITORES = ["nicolas.jara@safecard.cl","fabian.pavez@safecard.cl","matias.silva@safecard.cl","francisco.morales@safecard.cl","ignacio.fuentes@safecard.cl","pablo.abarca@safecard.cl","gonzalo.azocar@safecard.cl"];
 </script>
 <script src="https://apis.google.com/js/api.js" async defer></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
